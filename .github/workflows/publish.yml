@@ -1,0 +1,24 @@
+name: publish
+on:
+  push:
+    branches: [main]
+    paths: [holehe/core.py] # holds the version number
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # PyPI trusts this workflow by name, so no token is stored
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build && python -m build
+      - run: pip install dist/*.whl pytest trio && pytest -q
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true # a push without a new version number changes nothing on PyPI
