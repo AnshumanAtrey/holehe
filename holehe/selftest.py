@@ -8,7 +8,7 @@ from holehe.core import __version__, check_email
 
 MADE_UP = ("gmail.com", "outlook.com", "proton.me")  # some checks only go wrong at one mail provider
 # placeholders people have registered everywhere
-KNOWN = ("test@gmail.com", "test@example.com", "test@test.com", "admin@gmail.com")
+KNOWN = ("test@gmail.com", "test@example.com", "test@test.com", "admin@gmail.com", "test@hotmail.com", "abc@abc.com")
 
 MEANING = {
     "works": "said no to the made-up addresses and yes to a known one",

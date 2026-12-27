@@ -5,9 +5,12 @@ from holehe.web import NoAnswer, site
 SITE = "https://www.tumblr.com"
 
 
-@site("tumblr.com", "register")
+@site("tumblr.com", "register", browser="safari")
 async def tumblr(email, web):
-    """Tumblr looks at the address before the password, which is too short on purpose."""
+    """Tumblr looks at the address before the password, which is too short on purpose.
+
+    It refuses Chrome, and only Chrome, from a server's address.
+    """
     page = await web.get(f"{SITE}/")
     token = re.search(r'"API_TOKEN":"([^"]+)"', page.text)
     if not token:

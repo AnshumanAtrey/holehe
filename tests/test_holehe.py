@@ -8,6 +8,8 @@ import pytest
 from curl_cffi.requests import exceptions
 
 from holehe import core, selftest
+from holehe import web as engine
+from holehe.mybb import address_taken
 from holehe.web import Blocked, NoAnswer, Used, Web, site
 
 pytestmark = pytest.mark.anyio
@@ -122,6 +124,40 @@ async def test_only_a_dropped_connection_is_tried_again(monkeypatch, error, trie
     with pytest.raises(NoAnswer, match=f"^{reason}$"):
         await web.get("https://example.com")
     assert len(calls) == tries
+
+
+async def test_a_module_can_pass_for_another_browser(monkeypatch):
+    browsers = []
+    monkeypatch.setattr(engine.requests, "Session", lambda impersonate, **_: browsers.append(impersonate))
+
+    @site("example.com", "register", browser="safari")
+    async def example(email, web):
+        return True
+
+    await example("me@example.com")
+    await module(True)("me@example.com")
+    assert browsers == ["safari", "chrome"]
+
+
+@pytest.mark.parametrize(
+    "reply, taken",
+    [
+        ('"true"', False),
+        ('"You have entered an email address that is already in use by another member."', True),
+        ('{"errors":["Authorization code mismatch."]}', None),
+    ],
+)
+async def test_mybb_forum(reply, taken):
+    async def get(url):
+        return SimpleNamespace(text='var my_post_key = "abc123";')
+
+    async def post(url, data, **_):
+        assert (url, data["my_post_key"]) == ("https://example.com/forum/xmlhttp.php", "abc123")
+        return SimpleNamespace(text=reply)
+
+    assert (
+        await address_taken("https://example.com/forum", "me@example.com", SimpleNamespace(get=get, post=post)) is taken
+    )
 
 
 async def test_a_site_that_never_ends_is_cut_off():

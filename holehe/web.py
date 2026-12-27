@@ -25,14 +25,14 @@ class Used(dict):
 
 
 class Web:
-    """One site's private browser session: Chrome's TLS and headers, and its own cookies.
+    """One site's private browser session: a real browser's TLS and headers, and its own cookies.
 
     curl_cffi runs in a worker thread, so the same check works under asyncio and trio.
     """
 
-    def __init__(self, timeout=TIMEOUT, proxy=None):
+    def __init__(self, timeout=TIMEOUT, proxy=None, browser="chrome"):
         self.options = {"timeout": timeout, "proxy": proxy}
-        self.session = requests.Session(impersonate="chrome", use_thread_local_curl=False, **self.options)
+        self.session = requests.Session(impersonate=browser, use_thread_local_curl=False, **self.options)
         self.last = "no reply"
 
     @property
@@ -66,11 +66,12 @@ class Web:
         return await self.request("PUT", url, **kwargs)
 
 
-def site(domain, method):
+def site(domain, method, browser="chrome"):
     """Turn `async def name(email, web) -> True | False | Used` into a Holehe module.
 
     The module is called the way Holehe's always were, `await name(email, client, out)`, and appends one row to `out`.
     `client` may be a Web, whose timeout and proxy are used; any other client (older code passes httpx) is ignored.
+    `browser` is the one to pass for, where Chrome is refused.
     Any other return value, an exception or a refusal is "no answer", with the reason in the row.
     A yes counts only if the site does not also say yes to a made-up address at the same mail domain: some sites know
     a whole company at once, and some start saying yes to everybody.
@@ -92,7 +93,7 @@ def site(domain, method):
                 "others": None,
                 "reason": None,
             }
-            web = Web(**(client.options if isinstance(client, Web) else {}))
+            web = Web(**(client.options if isinstance(client, Web) else {}), browser=browser)
 
             async def answer_for(address):
                 web.cookies.clear()  # a stranger again, but the connection is kept
