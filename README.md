@@ -3,8 +3,8 @@
 **Find which sites an email address is registered on, without its owner being told.**
 
 [![tests](https://github.com/AnshumanAtrey/holehe/actions/workflows/ci.yml/badge.svg)](https://github.com/AnshumanAtrey/holehe/actions/workflows/ci.yml)
-[![self-test](https://github.com/AnshumanAtrey/holehe/actions/workflows/selftest.yml/badge.svg)](STATUS.md)
-[![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE.md)
+[![self-test](https://github.com/AnshumanAtrey/holehe/actions/workflows/selftest.yml/badge.svg)](https://github.com/AnshumanAtrey/holehe/blob/main/STATUS.md)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](https://github.com/AnshumanAtrey/holehe/blob/main/LICENSE.md)
 
 This is the maintained continuation of [megadose/holehe](https://github.com/megadose/holehe), whose last change was
 merged in September 2024. Same command, same Python calls, new engine, and 104 sites that answer.
@@ -50,12 +50,12 @@ redirect or nothing at all, and reported it as "this person has no account".
   yes to that too, the hit is dropped. Outlook does that for everybody at outlook.com, and Atlassian for some company
   domains. If the second question gets no answer, the first yes stands.
 - **It is quiet.** No password reset, no login code, no log-in attempt and no finished sign-up is ever sent. Every
-  request was read before it went in, and a fresh mailbox put through these checks received no mail.
+  request was read before it went in, and a fresh mailbox put through 101 of the checks received no mail.
 - **It looks like Chrome.** Each site gets its own session with Chrome's TLS fingerprint and headers
   ([curl_cffi](https://github.com/lexiforest/curl_cffi)). For six dead checks that was the whole repair. Tumblr turns
   Chrome away from servers, so it gets Safari's.
 - **It tests itself.** `holehe --selftest` proves every site on your own connection. The same test runs here every week
-  and writes [STATUS.md](STATUS.md).
+  and writes [STATUS.md](https://github.com/AnshumanAtrey/holehe/blob/main/STATUS.md).
 - **It does not update itself.** Holehe 1.61 ran `pip install --upgrade` without asking when a new version was out.
 
 ## Install
@@ -73,6 +73,8 @@ With Docker:
 docker build -t holehe https://github.com/AnshumanAtrey/holehe.git
 docker run --rm holehe someone@example.com
 ```
+
+As an API, with nothing to install: https://apify.com/anshumanatrey/holehe-email-osint?fpr=free-access
 
 ## Use
 
@@ -146,9 +148,9 @@ Each site gives one row:
 
 ## Sites
 
-[STATUS.md](STATUS.md) lists all of them with the result of the latest weekly test. It runs on GitHub's servers, which a
-few sites refuse: on 27 December 2026, 93 of the 101 worked from there and none was wrong. Checking many addresses in a
-row makes more sites refuse for a while.
+[STATUS.md](https://github.com/AnshumanAtrey/holehe/blob/main/STATUS.md) lists all of them with the result
+of the latest weekly test. It runs on GitHub's servers, which a few sites refuse: on 27 December 2026, 92 of the 104
+worked from there and none was wrong. Checking many addresses in a row makes more sites refuse for a while.
 
 **Missing on purpose**
 
@@ -182,9 +184,10 @@ Maintained by [Anshuman Atrey](https://atrey.dev).
 - [megadose](https://github.com/megadose) wrote Holehe and had the idea. This is an independent continuation, not
   endorsed by the original author.
 - [user-scanner](https://github.com/kaifcodec/user-scanner) by Kaif: many of the checks here were adapted from it (MIT,
-  see [NOTICE.md](NOTICE.md)). It covers more sites and also searches usernames.
+  see [NOTICE.md](https://github.com/AnshumanAtrey/holehe/blob/main/NOTICE.md)). It covers more sites and
+  also searches usernames.
 
 ## Licence
 
-[GPL-3.0](LICENSE.md), like the original. Use it on addresses you are allowed to investigate, and follow the law where
-you are.
+[GPL-3.0](https://github.com/AnshumanAtrey/holehe/blob/main/LICENSE.md), like the original. Use it on addresses
+you are allowed to investigate, and follow the law where you are.
