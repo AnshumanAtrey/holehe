@@ -1,55 +1,38 @@
-from holehe.core import *
-from holehe.localuseragent import *
+from holehe.web import site
 
 
-async def spotify(email, client, out):
-    name = "spotify"
-    domain = "spotify.com"
-    method= "register"
-    frequent_rate_limit=True
-
-    headers = {
-        'User-Agent': random.choice(ua["browsers"]["chrome"]),
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.5',
-        'DNT': '1',
-        'Connection': 'keep-alive',
+@site("spotify.com", "register")
+async def spotify(email, web):
+    get_url = "https://www.spotify.com/in-en/signup"
+    get_headers = {"referer": "https://www.spotify.com/us/signup"}
+    await web.get(get_url, headers=get_headers)
+    post_url = "https://spclient.wg.spotify.com/signup/public/v2/account/validate"
+    payload = {
+        "fields": [{"field": "FIELD_EMAIL", "value": email}],
+        "client_info": {
+            "api_key": "a1e486e2729f46d6bb368d6b2bcda326",
+            "app_version": "v2",
+            "capabilities": [1],
+            "installation_id": "3740cfb5-c76f-4ae9-9a94-f0989d7ae5a4",
+            "platform": "www",
+            "client_id": "",
+        },
+        "tracking": {
+            "creation_flow": "",
+            "creation_point": "https://www.spotify.com/us/signup",
+            "referrer": "",
+            "origin_vertical": "",
+            "origin_surface": "",
+        },
     }
-
-    params = {
-        'validate': '1',
-        'email': email,
+    post_headers = {
+        "Content-Type": "application/json",
+        "origin": "https://www.spotify.com",
+        "referer": "https://www.spotify.com/",
     }
-    try:
-        req = await client.get(
-            'https://spclient.wg.spotify.com/signup/public/v1/account',
-            headers=headers,
-            params=params)
-        if req.json()["status"] == 1:
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": False,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-        elif req.json()["status"] == 20:
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": True,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-        else:
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": True,
-                        "exists": None,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-    except Exception:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": None,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
+    response = await web.post(post_url, json=payload, headers=post_headers)
+    data = response.json()
+    if "error" in data and "already_exists" in data["error"]:
+        return True
+    elif "success" in data:
+        return False

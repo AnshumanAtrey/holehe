@@ -1,76 +1,50 @@
-from holehe.core import *
-from holehe.localuseragent import *
+import re
+
+from holehe.web import NoAnswer, site
+
+BASE_URL = "https://www.pornhub.com"
+CHECK_API = f"{BASE_URL}/api/v1/user/create_account_check"
+TOKEN_RE = re.compile("create_account_check\\?token=([A-Za-z0-9_.\\-]+)")
+PROBE_TAG = "+phck"
+HEADERS = {
+    "x-requested-with": "XMLHttpRequest",
+    "origin": BASE_URL,
+    "referer": BASE_URL + "/",
+    "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
+}
 
 
-async def pornhub(email, client, out):
-    name = "pornhub"
-    domain = "pornhub.com"
-    method= "register"
-    frequent_rate_limit=False
-
-    headers = {
-        'User-Agent': random.choice(ua["browsers"]["chrome"]),
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-        'Accept-Language': 'en,en-US;q=0.5',
-        'DNT': '1',
-        'Connection': 'keep-alive',
-        'Upgrade-Insecure-Requests': '1',
-    }
-    try:
-        req = await client.get("https://www.pornhub.com/signup", headers=headers)
-    except Exception:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-        return None
-    soup = BeautifulSoup(req.content, features="html.parser")
-    try:
-        toe = soup.find(attrs={"name": "token"}).get("value")
-    except Exception:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-        return None
-
-    params = {
-        'token': toe,
-    }
-
-    data = {
-        'check_what': 'email',
-        'email': email
-    }
-
-    response = await client.post(
-        'https://www.pornhub.com/user/create_account_check',
-        headers=headers,
-        params=params,
-        data=data)
-    try:
-        if response.json()["error_message"] == "Email has been taken.":
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": True,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-        else:
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": False,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-    except Exception:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
+@site("pornhub.com", "register")
+async def pornhub(email, web):
+    """Asked about an address as typed, Pornhub no longer says, and may write to its owner. Asked about name+tag@ it
+    drops the tag and answers for name@, without writing to anybody."""
+    local, _, domain = email.rpartition("@")
+    if not local or not domain:
+        raise NoAnswer("Not a valid email address")
+    if "+" in local:
+        raise NoAnswer("Address is already sub-addressed; Pornhub cannot be probed for it")
+    landing = await web.get(BASE_URL + "/")
+    token_match = TOKEN_RE.search(landing.text)
+    if not token_match:
+        raise NoAnswer("Failed to extract dynamic token from HTML")
+    response = await web.post(
+        CHECK_API,
+        params={"token": token_match.group(1)},
+        headers=HEADERS,
+        data={"check_what": "email", "email": f"{local}{PROBE_TAG}@{domain}"},
+    )
+    if response.status_code != 200:
+        raise NoAnswer(f"HTTP Error: {response.status_code}")
+    data = response.json()
+    status = data.get("email")
+    error_msg = data.get("error_message", "")
+    if status == "create_account_passed":
+        return False
+    if "has been taken" in error_msg:
+        return True
+    if "delivery issues" in error_msg:
+        raise NoAnswer("no answer")
+    if "is not allowed" in error_msg:
+        raise NoAnswer("no answer")
+    if "invalid or cannot be used" in error_msg:
+        raise NoAnswer("no answer")

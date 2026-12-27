@@ -1,11 +1,11 @@
 *.pyc
-test.py
-todolist
 __pycache__
-holehe.egg-info
-.idea
+.venv
 venv
-test_module.py
+.idea
+.ruff_cache
+.pytest_cache
 build/
 dist/
-.python-version
+*.egg-info
+*_results.csv

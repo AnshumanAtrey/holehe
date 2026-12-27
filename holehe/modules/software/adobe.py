@@ -1,68 +1,26 @@
-from holehe.core import *
-from holehe.localuseragent import *
+from holehe.web import NoAnswer, site
 
 
-async def adobe(email, client, out):
-    name = "adobe"
-    domain = "adobe.com"
-    method = "password recovery"
-    frequent_rate_limit=False
-
+@site("adobe.com", "login")
+async def adobe(email, web):
+    url = "https://auth.services.adobe.com/signin/v2/users/accounts"
+    payload = {"username": email, "usernameType": "EMAIL"}
     headers = {
-        'User-Agent': random.choice(ua["browsers"]["chrome"]),
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.5',
-        'X-IMS-CLIENTID': 'adobedotcom2',
-        'Content-Type': 'application/json;charset=utf-8',
-        'Origin': 'https://auth.services.adobe.com',
-        'DNT': '1',
-        'Connection': 'keep-alive',
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "x-ims-clientid": "BehanceWebSusi1",
+        "Origin": "https://auth.services.adobe.com",
+        "Referer": "https://www.behance.net/",
     }
-
-    data = {"username": email ,"accountType":"individual"}
-    try:
-        r = await client.post(
-            'https://auth.services.adobe.com/signin/v1/authenticationstate',
-            headers=headers,
-            json=data)        
-    
-        j = r.json()
-        if "errorCode" in str(j.keys()):
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": False,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-            return None
-        
-        headers['X-IMS-Authentication-State-Encrypted'] = r.headers['x-ims-authentication-state-encrypted']
-        params = {
-            'purpose': 'passwordRecovery',
-        }
-        response = await client.get(
-            'https://auth.services.adobe.com/signin/v2/challenges',
-            headers=headers,
-            params=params)
-        response=response.json()
-        if 'errorCode' in response:
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": True,
-                        "emailrecovery": None,
-                        "phoneNumber": None,
-                        "others": None})
-        else:
-            out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                        "rateLimit": False,
-                        "exists": True,
-                        "emailrecovery": response['secondaryEmail'],
-                        "phoneNumber": response['securityPhoneNumber'],
-                        "others": None})
-    except Exception:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
+    response = await web.post(url, json=payload, headers=headers)
+    response.raise_for_status()
+    data = response.json()
+    if not isinstance(data, list):
+        raise NoAnswer("Unexpected response body")
+    if not data:
+        return False
+    for account in data:
+        methods = account.get("authenticationMethods", [])
+        if any((m.get("id") == "password" for m in methods)):
+            return True
+    raise NoAnswer("an account without a password, often one its company manages")

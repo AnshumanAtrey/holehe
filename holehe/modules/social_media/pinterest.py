@@ -1,37 +1,32 @@
-from holehe.core import *
-from holehe.localuseragent import *
+import json
+import time
+
+from holehe.web import site
 
 
-async def pinterest(email, client, out):
-    name = "pinterest"
-    domain = "pinterest.com"
-    method = "register"
-    frequent_rate_limit=False
-
-    req = await client.get(
-        "https://www.pinterest.com/_ngjs/resource/EmailExistsResource/get/",
-        params={
-            "source_url": "/",
-            "data": '{"options": {"email": "' + email + '"}, "context": {}}'})
-    if 'source_field' in str(req.json()["resource_response"]["data"]) :
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-
-    elif req.json()["resource_response"]["data"]:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": False,
-                    "exists": True,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    else:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": False,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
+@site("pinterest.com", "register")
+async def pinterest(email, web):
+    url = "https://www.pinterest.com/resource/ApiResource/get/"
+    data_str = json.dumps(
+        {"options": {"url": "/v3/register/exists/", "data": {"email": email}}, "context": {}}, separators=(",", ":")
+    )
+    params = {"source_url": "/signup/step1/", "data": data_str, "_": str(int(time.time() * 1000))}
+    headers = {
+        "Accept": "application/json, text/javascript, */*, q=0.01",
+        "x-pinterest-pws-handler": "www/signup/[step].js",
+        "x-app-version": "2503cde",
+        "x-requested-with": "XMLHttpRequest",
+        "x-pinterest-source-url": "/signup/step1/",
+        "x-pinterest-appstate": "active",
+        "origin": "https://www.pinterest.com",
+        "referer": "https://www.pinterest.com/",
+    }
+    response = await web.get(url, params=params, headers=headers)
+    if response.status_code == 200:
+        resp_json = response.json()
+        resource_response = resp_json.get("resource_response", {})
+        exists = resource_response.get("data")
+        if exists is True:
+            return True
+        elif exists is False:
+            return False

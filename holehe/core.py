@@ -1,37 +1,22 @@
-from bs4 import BeautifulSoup
-from termcolor import colored
-import httpx
-import trio
-
-from subprocess import Popen, PIPE
-import os
-from argparse import ArgumentParser
 import csv
-from datetime import datetime
-import time
 import importlib
+import json
+import os
 import pkgutil
-import hashlib
 import re
 import sys
-import string
-import random
-import json
+import time
+from argparse import ArgumentParser
 
-from holehe.localuseragent import ua
-from holehe.instruments import TrioProgress
+import anyio
 
+from holehe.web import TIMEOUT, Web
 
-try:
-    import cookielib
-except Exception:
-    import http.cookiejar as cookielib
+__version__ = "2.0.0"
 
-
-DEBUG        = False
-EMAIL_FORMAT = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
-
-__version__ = "1.61"
+EMAIL_FORMAT = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+AT_ONCE = 30
+CREDIT = "Holehe by megadose, continued at https://github.com/AnshumanAtrey/holehe"
 
 
 def import_submodules(package, recursive=True):
@@ -39,195 +24,123 @@ def import_submodules(package, recursive=True):
     if isinstance(package, str):
         package = importlib.import_module(package)
     results = {}
-    for loader, name, is_pkg in pkgutil.walk_packages(package.__path__):
-        full_name = package.__name__ + '.' + name
+    for _, name, is_pkg in pkgutil.iter_modules(package.__path__):
+        full_name = package.__name__ + "." + name
         results[full_name] = importlib.import_module(full_name)
         if recursive and is_pkg:
             results.update(import_submodules(full_name))
     return results
 
 
-def get_functions(modules,args=None):
+def get_functions(modules, args=None):
     """Transform the modules objects to functions"""
-    websites = []
+    return [getattr(module, name.split(".")[-1]) for name, module in modules.items() if name.count(".") > 2]
 
-    for module in modules:
-        if len(module.split(".")) > 3 :
-            modu = modules[module]
-            site = module.split(".")[-1]
-            if args is not None and args.nopasswordrecovery==True:
-                if  "adobe" not in str(modu.__dict__[site]) and "mail_ru" not in str(modu.__dict__[site]) and "odnoklassniki" not in str(modu.__dict__[site]) and "samsung" not in str(modu.__dict__[site]):
-                    websites.append(modu.__dict__[site])
-            else:
-                websites.append(modu.__dict__[site])
-    return websites
 
-def check_update():
-    """Check and update holehe if not the last version"""
-    check_version = httpx.get("https://pypi.org/pypi/holehe/json")
-    if check_version.json()["info"]["version"] != __version__:
-        if os.name != 'nt':
-            p = Popen(["pip3",
-                       "install",
-                       "--upgrade",
-                       "holehe"],
-                      stdout=PIPE,
-                      stderr=PIPE)
-        else:
-            p = Popen(["pip",
-                       "install",
-                       "--upgrade",
-                       "holehe"],
-                      stdout=PIPE,
-                      stderr=PIPE)
-        (output, err) = p.communicate()
-        p_status = p.wait()
-        print("Holehe has just been updated, you can restart it.")
-        exit()
-
-def credit():
-    """Print Credit"""
-    print('Twitter : @palenath')
-    print('Github : https://github.com/megadose/holehe')
-    print('For BTC Donations : 1FHDM49QfZX6pJmhjLE5tB2K6CaTLMZpXZ')
-
-def is_email(email: str) -> bool:
-    """Check if the input is a valid email address
-
-    Keyword Arguments:
-    email       -- String to be tested
-
-    Return Value:
-    Boolean     -- True if string is an email, False otherwise
-    """
-
+def is_email(email):
     return bool(re.fullmatch(EMAIL_FORMAT, email))
 
-def print_result(data,args,email,start_time,websites):
-    def print_color(text,color,args):
-        if args.nocolor == False:
-            return(colored(text,color))
-        else:
-            return(text)
 
-    description = print_color("[+] Email used","green",args) + "," + print_color(" [-] Email not used", "magenta",args) + "," + print_color(" [x] Rate limit","yellow",args) + "," + print_color(" [!] Error","red",args)
-    if args.noclear==False:
-        print("\033[H\033[J")
-    else:
-        print("\n")
-    print("*" * (len(email) + 6))
-    print("   " + email)
-    print("*" * (len(email) + 6))
-
-    for results in data:
-        if results["rateLimit"] and args.onlyused == False:
-            websiteprint = print_color("[x] " + results["domain"], "yellow",args)
-            print(websiteprint)
-        elif "error" in results.keys() and results["error"] and args.onlyused == False:
-            toprint = ""
-            if results["others"] is not None and "Message" in str(results["others"].keys()):
-                toprint = " Error message: " + results["others"]["errorMessage"]
-            websiteprint = print_color("[!] " + results["domain"] + toprint, "red",args)
-            print(websiteprint) 
-        elif results["exists"] == False and args.onlyused == False:
-            websiteprint = print_color("[-] " + results["domain"], "magenta",args)
-            print(websiteprint)
-        elif results["exists"] == True:
-            toprint = ""
-            if results["emailrecovery"] is not None:
-                toprint += " " + results["emailrecovery"]
-            if results["phoneNumber"] is not None:
-                toprint += " / " + results["phoneNumber"]
-            if results["others"] is not None and "FullName" in str(results["others"].keys()):
-                toprint += " / FullName " + results["others"]["FullName"]
-            if results["others"] is not None and "Date, time of the creation" in str(results["others"].keys()):
-                toprint += " / Date, time of the creation " + results["others"]["Date, time of the creation"]
-
-            websiteprint = print_color("[+] " + results["domain"] + toprint, "green",args)
-            print(websiteprint)
-
-    print("\n" + description)
-    print(str(len(websites)) + " websites checked in " +
-          str(round(time.time() - start_time, 2)) + " seconds")
+async def launch_module(module, email, client, out):
+    """Kept for code written against Holehe 1.x: a module now catches its own errors."""
+    await module(email, client, out)
 
 
-def export_csv(data,args,email):
-    """Export result to csv"""
-    if args.csvoutput == True:
-        now = datetime.now()
-        timestamp = datetime.timestamp(now)
-        name_file="holehe_"+str(round(timestamp))+"_"+email+"_results.csv"
-        with open(name_file, 'w', encoding='utf8', newline='') as output_file:
-            fc = csv.DictWriter(output_file,fieldnames=data[0].keys())
-            fc.writeheader()
-            fc.writerows(data)
-        exit("All results have been exported to "+name_file)
+async def check_email(email, timeout=TIMEOUT, proxy=None, websites=None, at_once=AT_ONCE):
+    """Ask every site about one address. Returns one row per site, sorted by name. Works under asyncio and trio."""
+    websites = websites or get_functions(import_submodules("holehe.modules"))
+    out, client, limit = [], Web(timeout, proxy), anyio.Semaphore(at_once)
 
-async def launch_module(module,email, client, out):
-    data={'aboutme': 'about.me', 'adobe': 'adobe.com', 'amazon': 'amazon.com', 'anydo': 'any.do', 'archive': 'archive.org', 'armurerieauxerre': 'armurerie-auxerre.com', 'atlassian': 'atlassian.com', 'babeshows': 'babeshows.co.uk', 'badeggsonline': 'badeggsonline.com', 'biosmods': 'bios-mods.com', 'biotechnologyforums': 'biotechnologyforums.com', 'bitmoji': 'bitmoji.com', 'blablacar': 'blablacar.com', 'blackworldforum': 'blackworldforum.com', 'blip': 'blip.fm', 'blitzortung': 'forum.blitzortung.org', 'bluegrassrivals': 'bluegrassrivals.com', 'bodybuilding': 'bodybuilding.com', 'buymeacoffee': 'buymeacoffee.com', 'cambridgemt': 'discussion.cambridge-mt.com', 'caringbridge': 'caringbridge.org', 'chinaphonearena': 'chinaphonearena.com', 'clashfarmer': 'clashfarmer.com', 'codecademy': 'codecademy.com', 'codeigniter': 'forum.codeigniter.com', 'codepen': 'codepen.io', 'coroflot': 'coroflot.com', 'cpaelites': 'cpaelites.com', 'cpahero': 'cpahero.com', 'cracked_to': 'cracked.to', 'crevado': 'crevado.com', 'deliveroo': 'deliveroo.com', 'demonforums': 'demonforums.net', 'devrant': 'devrant.com', 'diigo': 'diigo.com', 'discord': 'discord.com', 'docker': 'docker.com', 'dominosfr': 'dominos.fr', 'ebay': 'ebay.com', 'ello': 'ello.co', 'envato': 'envato.com', 'eventbrite': 'eventbrite.com', 'evernote': 'evernote.com', 'fanpop': 'fanpop.com', 'firefox': 'firefox.com', 'flickr': 'flickr.com', 'freelancer': 'freelancer.com', 'freiberg': 'drachenhort.user.stunet.tu-freiberg.de', 'garmin': 'garmin.com', 'github': 'github.com', 'google': 'google.com', 'gravatar': 'gravatar.com', 'imgur': 'imgur.com', 'instagram': 'instagram.com', 'issuu': 'issuu.com', 'koditv': 'forum.kodi.tv', 'komoot': 'komoot.com', 'laposte': 'laposte.fr', 'lastfm': 'last.fm', 'lastpass': 'lastpass.com', 'mail_ru': 'mail.ru', 'mybb': 'community.mybb.com', 'myspace': 'myspace.com', 'nattyornot': 'nattyornotforum.nattyornot.com', 'naturabuy': 'naturabuy.fr', 'ndemiccreations': 'forum.ndemiccreations.com', 'nextpvr': 'forums.nextpvr.com', 'nike': 'nike.com', 'odnoklassniki': 'ok.ru', 'office365': 'office365.com', 'onlinesequencer': 'onlinesequencer.net', 'parler': 'parler.com', 'patreon': 'patreon.com', 'pinterest': 'pinterest.com', 'plurk': 'plurk.com', 'pornhub': 'pornhub.com', 'protonmail': 'protonmail.ch', 'quora': 'quora.com', 'rambler': 'rambler.ru', 'redtube': 'redtube.com', 'replit': 'replit.com', 'rocketreach': 'rocketreach.co', 'samsung': 'samsung.com', 'seoclerks': 'seoclerks.com', 'sevencups': '7cups.com', 'smule': 'smule.com', 'snapchat': 'snapchat.com', 'soundcloud': 'soundcloud.com', 'sporcle': 'sporcle.com', 'spotify': 'spotify.com', 'strava': 'strava.com', 'taringa': 'taringa.net', 'teamtreehouse': 'teamtreehouse.com', 'tellonym': 'tellonym.me', 'thecardboard': 'thecardboard.org', 'therianguide': 'forums.therian-guide.com', 'thevapingforum': 'thevapingforum.com', 'tumblr': 'tumblr.com', 'tunefind': 'tunefind.com', 'twitter': 'twitter.com', 'venmo': 'venmo.com', 'vivino': 'vivino.com', 'voxmedia': 'voxmedia.com', 'vrbo': 'vrbo.com', 'vsco': 'vsco.co', 'wattpad': 'wattpad.com', 'wordpress': 'wordpress.com', 'xing': 'xing.com', 'xnxx': 'xnxx.com', 'xvideos': 'xvideos.com', 'yahoo': 'yahoo.com','hubspot': 'hubspot.com', 'pipedrive': 'pipedrive.com', 'insightly': 'insightly.com', 'nutshell': 'nutshell.com', 'zoho': 'zoho.com', 'axonaut': 'axonaut.com', 'amocrm': 'amocrm.com', 'nimble': 'nimble.com', 'nocrm': 'nocrm.io', 'teamleader': 'teamleader.eu'}
-    try:
-        await module(email, client, out)
-    except Exception:
-        name=str(module).split('<function ')[1].split(' ')[0]
-        out.append({"name": name,"domain":data[name],
-                    "rateLimit": False,
-                    "error": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-async def maincore():
-    parser= ArgumentParser(description=f"holehe v{__version__}")
-    parser.add_argument("email",
-                    nargs='+', metavar='EMAIL',
-                    help="Target Email")
-    parser.add_argument("--only-used", default=False, required=False,action="store_true",dest="onlyused",
-                    help="Displays only the sites used by the target email address.")
-    parser.add_argument("--no-color", default=False, required=False,action="store_true",dest="nocolor",
-                    help="Don't color terminal output")
-    parser.add_argument("--no-clear", default=False, required=False,action="store_true",dest="noclear",
-                    help="Do not clear the terminal to display the results")
-    parser.add_argument("-NP","--no-password-recovery", default=False, required=False,action="store_true",dest="nopasswordrecovery",
-                    help="Do not try password recovery on the websites")
-    parser.add_argument("-C","--csv", default=False, required=False,action="store_true",dest="csvoutput",
-                    help="Create a CSV with the results")
-    parser.add_argument("-T","--timeout", type=int , default=10, required=False,dest="timeout",
-                    help="Set max timeout value (default 10)")
+    async def ask(website):
+        async with limit:
+            await website(email, client, out)
 
-    check_update()
-    args = parser.parse_args()
-    credit()
-    email=args.email[0]
-
-    if not is_email(email):
-        exit("[-] Please enter a target email ! \nExample : holehe email@example.com")
-
-    # Import Modules
-    modules = import_submodules("holehe.modules")
-    websites = get_functions(modules,args)
-    # Get timeout
-    timeout=args.timeout
-    # Start time
-    start_time = time.time()
-    # Def the async client
-    client = httpx.AsyncClient(timeout=timeout)
-    # Launching the modules
-    out = []
-    instrument = TrioProgress(len(websites))
-    trio.lowlevel.add_instrument(instrument)
-    async with trio.open_nursery() as nursery:
+    async with anyio.create_task_group() as tasks:
         for website in websites:
-            nursery.start_soon(launch_module, website, email, client, out)
-    trio.lowlevel.remove_instrument(instrument)
-    # Sort by modules names
-    out = sorted(out, key=lambda i: i['name'])
-    # Close the client
-    await client.aclose()
-    # Print the result
-    print_result(out,args,email,start_time,websites)
-    credit()
-    # Export results
-    export_csv(out,args,email)
+            tasks.start_soon(ask, website)
+    return sorted(out, key=lambda row: row["name"])
+
+
+def details(row):
+    others = dict(row["others"] or {})
+    known = {"recovery": row["emailrecovery"], "phone": row["phoneNumber"], **others}
+    return "  ".join(f"{key}: {value}" for key, value in known.items() if value is not None)
+
+
+def print_result(email, rows, seconds, only_used=False, color=True):
+    def paint(text, code):
+        return f"\033[{code}m{text}\033[0m" if color else text
+
+    print(f"\n{'*' * (len(email) + 6)}\n   {email}\n{'*' * (len(email) + 6)}")
+    for row in rows:
+        if row["exists"]:
+            print((paint(f"[+] {row['domain']}", 32) + "  " + details(row)).rstrip())
+        elif only_used:
+            continue
+        elif row["rateLimit"]:
+            print(paint(f"[x] {row['domain']}", 33), row["reason"])
+        elif row["error"]:
+            print(paint(f"[!] {row['domain']}", 31), row["reason"])
+        else:
+            print(paint(f"[-] {row['domain']}", 35))
+    unanswered = sum(row["rateLimit"] or row["error"] for row in rows)
+    print(
+        "\n" + paint("[+] Email used", 32) + ", " + paint("[-] Email not used", 35) + ", "
+        + paint("[x] Blocked, no answer", 33) + ", " + paint("[!] No answer", 31)
+    )  # fmt: skip
+    print(f"{len(rows)} websites checked in {seconds:.1f} seconds, {len(rows) - unanswered} answered")
+
+
+def export_csv(email, rows):
+    name = f"holehe_{time.time():.0f}_{email}_results.csv"
+    with open(name, "w", encoding="utf8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"All results have been exported to {name}")
+
+
+async def maincore(args):
+    if args.selftest:
+        from holehe.selftest import selftest
+
+        return await selftest(args.email, args.timeout, args.proxy)
+    found = {}
+    for email in args.email:
+        start = time.time()
+        rows = found[email] = await check_email(email, args.timeout, args.proxy)
+        if not args.json:
+            print_result(email, rows, time.time() - start, args.onlyused, not args.nocolor and sys.stdout.isatty())
+        if args.csvoutput:
+            export_csv(email, rows)
+    if args.json:
+        print(json.dumps(found, indent=2, ensure_ascii=False))
+    else:
+        print(CREDIT)
+
 
 def main():
-    trio.run(maincore)
+    parser = ArgumentParser(prog="holehe", description=f"holehe v{__version__}: which sites know this email?")
+    parser.add_argument("email", nargs="*", metavar="EMAIL", help="target email, one or more")
+    parser.add_argument("--only-used", action="store_true", dest="onlyused", help="show only the sites that know it")
+    parser.add_argument("--no-color", action="store_true", dest="nocolor", help="no colours in the output")
+    parser.add_argument("--no-clear", action="store_true", help="accepted for 1.x scripts: the screen is never cleared")
+    parser.add_argument(
+        "-NP", "--no-password-recovery", action="store_true", help="accepted for 1.x scripts: recovery is never used"
+    )
+    parser.add_argument("-C", "--csv", action="store_true", dest="csvoutput", help="write the results to a CSV file")
+    parser.add_argument("-J", "--json", action="store_true", help="print the results as JSON and nothing else")
+    parser.add_argument("-T", "--timeout", type=int, default=TIMEOUT, help=f"seconds per request (default {TIMEOUT})")
+    parser.add_argument("-P", "--proxy", help="send everything through this proxy, e.g. http://user:pass@host:port")
+    parser.add_argument(
+        "--selftest", action="store_true", help="prove every site with made-up and known addresses, print the table"
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    args = parser.parse_args()
+    if not args.email and not args.selftest:
+        parser.error("give me an email, e.g. holehe email@example.com")
+    for email in args.email:
+        if not is_email(email):
+            parser.error(f"not an email address: {email}")
+    os.system("")  # turns on colours in the old Windows console
+    sys.exit(anyio.run(maincore, args))

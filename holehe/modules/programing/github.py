@@ -1,44 +1,13 @@
-from holehe.core import *
-from holehe.localuseragent import *
+from holehe.web import NoAnswer, Used, site
 
 
-async def github(email, client, out):
-    name = "github"
-    domain = "github.com"
-    method = "register"
-    frequent_rate_limit=False
-
-    freq = await client.get("https://github.com/join")
-    token_regex = re.compile(
-        r'<auto-check src="/signup_check/username[\s\S]*?value="([\S]+)"[\s\S]*<auto-check src="/signup_check/email[\s\S]*?value="([\S]+)"')
-    token = re.findall(token_regex, freq.text)
-    data = {"value": email, "authenticity_token": token[0]}
-    req = await client.post("https://github.com/signup_check/email", data=data)
-    if "Your browser did something unexpected." in req.text:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": None,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    elif req.status_code == 422:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": False,
-                    "exists": True,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    elif req.status_code == 200:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": False,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    else:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": None,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
+@site("github.com", "other")
+async def github(email, web):
+    """GitHub's sign-up form is closed to scripts. Its search finds people who show their address in public, along with
+    others whose address only looks like it, so the address on the profile itself decides."""
+    found = await web.get("https://api.github.com/search/users", params={"q": f"{email} in:email"})
+    for person in found.json()["items"][:5]:
+        profile = (await web.get(person["url"])).json()
+        if (profile.get("email") or "").lower() == email.lower():
+            return Used(username=profile["login"], FullName=profile.get("name"), profile=profile["html_url"])
+    raise NoAnswer("no public profile shows this address, which does not rule out an account")

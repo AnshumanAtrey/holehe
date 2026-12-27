@@ -1,4 +1,4 @@
-FROM python:3.11-slim-bullseye
+FROM python:3.13-slim
 COPY . /opt/holehe
-WORKDIR /opt/holehe
-RUN python3 setup.py install
+RUN pip install --no-cache-dir /opt/holehe
+ENTRYPOINT ["holehe"]

@@ -1,241 +1,187 @@
-# **Holehe OSINT - Email to Registered Accounts**
-👋 Hi there! For any professional inquiries or collaborations, please reach out to me at:
-megadose@protonmail.com
+# Holehe
 
-📧 Preferably, use your professional email for correspondence. Let's keep it short and sweet, and all in English!
+**Find which sites an email address is registered on, without its owner being told.**
 
-![](https://files.catbox.moe/5we2ya.png)
-![PyPI](https://img.shields.io/pypi/v/holehe) ![PyPI - Week](https://img.shields.io/pypi/dw/holehe) ![PyPI - Downloads](https://static.pepy.tech/badge/holehe) ![PyPI - License](https://img.shields.io/pypi/l/holehe)
+[![tests](https://github.com/AnshumanAtrey/holehe/actions/workflows/ci.yml/badge.svg)](https://github.com/AnshumanAtrey/holehe/actions/workflows/ci.yml)
+[![self-test](https://github.com/AnshumanAtrey/holehe/actions/workflows/selftest.yml/badge.svg)](STATUS.md)
+[![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE.md)
 
-# [Holehe Online Version](https://osint.industries/)
+This is the maintained continuation of [megadose/holehe](https://github.com/megadose/holehe), whose last change was
+merged in September 2024. Same command, same Python calls, new engine, and 101 sites that answer.
 
-## **Summary**
+```console
+$ holehe test@example.com --only-used
 
-*Efficiently finding registered accounts from emails.*
-
-Holehe checks if an email is attached to an account on sites like twitter, instagram, imgur and more than 120 others.
-
-+ Retrieves information using the forgotten password function.
-+ **[Does not alert the target email.](https://github.com/megadose/holehe/issues/12)**
-+ Runs on [Python 3](https://www.python.org/downloads/release/python-370/).
-## 🛠️ Installation
-
-### With PyPI
-
-```pip3 install holehe```
-
-### With Github
-
-```bash
-git clone https://github.com/megadose/holehe.git
-cd holehe/
-python3 setup.py install
+[+] adobe.com
+[+] id.atlassian.com  sign_in: slack
+[+] deezer.com  profile: unfinished
+[+] eventbrite.com  user_id: 1585477192  email_verified: False  sign_in_methods: password
+[+] spotify.com
+...
+101 websites checked in 16.5 seconds, 80 answered
 ```
 
-### With Docker
+## Why the original stopped working
+
+On 27 December 2026 every site in Holehe 1.61 and in this version was asked about made-up addresses and about
+placeholder addresses such as `test@gmail.com`, which people have registered almost everywhere. Both versions ran from a
+home connection in India and through a server in the United States. The table counts what worked at least once.
+
+| | Holehe 1.61 | This version |
+| --- | --- | --- |
+| Sites tested | 119 | 101 |
+| Told a registered address from a made-up one | 17 | 99 |
+| Said "not used" to every address | 22 | 0 |
+| Never gave an answer | 78 | 0 |
+
+In the old version two more sites were erratic. In this one, GitHub and Apple make up the rest: they can confirm an
+account but never rule one out. Four old checks that use password recovery were left out of the test.
+
+The third row is the dangerous one. At 17 of those 22 sites the old check was reading an error page, an unrelated page, a
+redirect or nothing at all, and reported it as "this person has no account".
+
+## What is different
+
+- **It never guesses.** A site says used, not used, or nothing. A reply the check does not recognise is "no answer" with
+  the reason, never "not used". Any.do, for example, says no to everybody while it is limiting your connection. That is
+  reported as blocked.
+- **Every yes is checked twice.** The site is asked again about a made-up address at the same mail domain. If it says
+  yes to that too, the hit is dropped. Outlook does that for everybody at outlook.com, and Atlassian for some company
+  domains. If the second question gets no answer, the first yes stands.
+- **It is quiet.** No password reset, no login code, no log-in attempt and no finished sign-up is ever sent. Every
+  request was read before it went in, and a fresh mailbox put through all the checks received no mail.
+- **It looks like Chrome.** Each site gets its own session with Chrome's TLS fingerprint and headers
+  ([curl_cffi](https://github.com/lexiforest/curl_cffi)). For six dead checks that was the whole repair.
+- **It tests itself.** `holehe --selftest` proves every site on your own connection. The same test runs here every week
+  and writes [STATUS.md](STATUS.md).
+- **It does not update itself.** Holehe 1.61 ran `pip install --upgrade` without asking when a new version was out.
+
+## Install
+
+Python 3.10 or newer. If you have the old Holehe, remove it first, because both provide the `holehe` command.
 
 ```bash
-docker build . -t my-holehe-image
-docker run my-holehe-image holehe test@gmail.com
+pip uninstall holehe
+pip install git+https://github.com/AnshumanAtrey/holehe
 ```
 
-## Quick Start
-
-Holehe can be run from the CLI and rapidly embedded within existing python applications.
-### 📚 CLI Example
+With Docker:
 
 ```bash
-holehe test@gmail.com
+docker build -t holehe https://github.com/AnshumanAtrey/holehe.git
+docker run --rm holehe someone@example.com
 ```
-### 📈 Python Example
+
+## Use
+
+```bash
+holehe someone@example.com                  # one address, or several
+holehe someone@example.com --only-used      # only the sites that know it
+holehe someone@example.com --json           # JSON and nothing else
+holehe someone@example.com --csv            # a CSV file in this folder
+holehe someone@example.com --proxy http://user:pass@host:port
+holehe --selftest                           # which sites work from here?
+```
+
+| Mark | Meaning |
+| --- | --- |
+| `[+]` | The address is used there |
+| `[-]` | The address is not used there |
+| `[x]` | The site refused your connection. Try later or from another address |
+| `[!]` | No answer: a timeout, or a reply the check does not know |
+
+Some sites refuse servers and some are blocked in some countries. If many lines are `[x]`, use a home connection or
+`--proxy`.
+
+## Use from Python
+
+Works under asyncio and trio.
 
 ```python
-import trio
-import httpx
+import asyncio
+from holehe.core import check_email
 
-from holehe.modules.social_media.snapchat import snapchat
+rows = asyncio.run(check_email("someone@example.com"))
+print([row["domain"] for row in rows if row["exists"]])
+```
+
+Code written for Holehe 1.x keeps working for the sites that are still here. The client you pass is ignored:
+
+```python
+import httpx, trio
+from holehe.modules.music.spotify import spotify
 
 
 async def main():
-    email = "test@gmail.com"
     out = []
-    client = httpx.AsyncClient()
-
-    await snapchat(email, client, out)
-
+    async with httpx.AsyncClient() as client:
+        await spotify("someone@example.com", client, out)
     print(out)
-    await client.aclose()
+
 
 trio.run(main)
 ```
-![](https://github.com/megadose/gif-demo/raw/master/holehe-demo.gif)
-## Module Output
 
-For each module, data is returned in a standard dictionary with the following json-equivalent format :
+Each site gives one row:
+
 ```json
 {
-  "name": "example",
+  "name": "spotify",
+  "domain": "spotify.com",
+  "method": "register",
+  "frequent_rate_limit": false,
   "rateLimit": false,
+  "error": false,
   "exists": true,
-  "emailrecovery": "ex****e@gmail.com",
-  "phoneNumber": "0*******78",
-  "others": null
+  "emailrecovery": null,
+  "phoneNumber": null,
+  "others": null,
+  "reason": null
 }
 ```
 
-- rateLitmit : Lets you know if you've been rate-limited.
-- exists : If an account exists for the email on that service.
-- emailrecovery : Sometimes partially obfuscated recovery emails are returned.
-- phoneNumber : Sometimes partially obfuscated recovery phone numbers are returned.
-- others : Any extra info.
+`exists` only means something when `rateLimit` and `error` are both false. `reason` says why there is no answer.
+
+## Sites
+
+[STATUS.md](STATUS.md) lists all of them with the result of the latest weekly test. That test runs on GitHub's servers,
+which more sites refuse than a home connection.
+
+**Missing on purpose**
+
+- No quiet check that works was found for Instagram, Snapchat, Discord, Amazon, eBay, Imgur and Facebook. Discord, for
+  example, only looks at the address once a sign-up is complete.
+- Duolingo, Wattpad, BBC, Kick and Envato do reply, but they said "not used" for every well-known address tried.
+
+A check for any of them is welcome if it is quiet and passes the self-test.
+
+## Add or repair a site
+
+One small file in `holehe/modules/<category>/`, named after its function:
+
+```python
+from holehe.web import site
 
 
-Rate limit? Change your IP.
+@site("example.com", "register")
+async def example(email, web):
+    response = await web.post("https://example.com/api/check-email", json={"email": email})
+    return response.json().get("taken")  # True, False, or anything else for "no answer"
+```
 
+Return `Used(username="jo")` to add details. Then run `holehe --selftest`. A new site is accepted if it says yes to a
+registered address, no to a made-up one, and sends the owner nothing.
 
-## Maltego Transform : [Holehe Maltego](https://github.com/megadose/holehe-maltego)
+## Credits
 
-## Thank you to :
+Maintained by [Anshuman Atrey](https://atrey.dev).
 
-- [navlys](https://twitter.com/navlys_/)
-- [Chris](https://twitter.com/chris_kirsch)
-- [socialscan](https://pypi.org/project/socialscan/)
-- [UhOh365](https://github.com/Raikia/UhOh365)
-- [soxoj](https://github.com/soxoj)
-- [mxrch](https://github.com/mxrch) (and for the logo)
-- [novitae](https://github.com/novitae)
+- [megadose](https://github.com/megadose) wrote Holehe and had the idea. This is an independent continuation, not
+  endorsed by the original author.
+- [user-scanner](https://github.com/kaifcodec/user-scanner) by Kaif: many of the checks here were adapted from it (MIT,
+  see [NOTICE.md](NOTICE.md)). It covers more sites and also searches usernames.
 
-## Donations
+## Licence
 
-For BTC Donations : 1FHDM49QfZX6pJmhjLE5tB2K6CaTLMZpXZ
-
-## 📝 License
-
-[GNU General Public License v3.0](https://www.gnu.org/licenses/gpl-3.0.fr.html)
-
-Built for educational purposes only.
-
-## Modules
-| Name                | Domain                                 | Method            | Frequent Rate Limit |
-| ------------------- | -------------------------------------- | ----------------- | ------------------- |
-| aboutme             | about.me                               | register          | ✘               |
-| adobe               | adobe.com                              | password recovery | ✘               |
-| amazon              | amazon.com                             | login             | ✘               |
-| amocrm              | amocrm.com                             | register          | ✘               |
-| anydo               | any.do                                 | login             | ✔               |
-| archive             | archive.org                            | register          | ✘               |
-| armurerieauxerre    | armurerie-auxerre.com                  | register          | ✘               |
-| atlassian           | atlassian.com                          | register          | ✘               |
-| axonaut             | axonaut.com                            | register          | ✘               |
-| babeshows           | babeshows.co.uk                        | register          | ✘               |
-| badeggsonline       | badeggsonline.com                      | register          | ✘               |
-| biosmods            | bios-mods.com                          | register          | ✘               |
-| biotechnologyforums | biotechnologyforums.com                | register          | ✘               |
-| bitmoji             | bitmoji.com                            | login             | ✘               |
-| blablacar           | blablacar.com                          | register          | ✔               |
-| blackworldforum     | blackworldforum.com                    | register          | ✔               |
-| blip                | blip.fm                                | register          | ✔               |
-| blitzortung         | forum.blitzortung.org                  | register          | ✘               |
-| bluegrassrivals     | bluegrassrivals.com                    | register          | ✘               |
-| bodybuilding        | bodybuilding.com                       | register          | ✘               |
-| buymeacoffee        | buymeacoffee.com                       | register          | ✔               |
-| cambridgemt         | discussion.cambridge-mt.com            | register          | ✘               |
-| caringbridge        | caringbridge.org                       | register          | ✘               |
-| chinaphonearena     | chinaphonearena.com                    | register          | ✘               |
-| clashfarmer         | clashfarmer.com                        | register          | ✔               |
-| codecademy          | codecademy.com                         | register          | ✔               |
-| codeigniter         | forum.codeigniter.com                  | register          | ✘               |
-| codepen             | codepen.io                             | register          | ✘               |
-| coroflot            | coroflot.com                           | register          | ✘               |
-| cpaelites           | cpaelites.com                          | register          | ✘               |
-| cpahero             | cpahero.com                            | register          | ✘               |
-| cracked_to          | cracked.to                             | register          | ✔               |
-| crevado             | crevado.com                            | register          | ✔               |
-| deliveroo           | deliveroo.com                          | register          | ✔               |
-| demonforums         | demonforums.net                        | register          | ✔               |
-| devrant             | devrant.com                            | register          | ✘               |
-| diigo               | diigo.com                              | register          | ✘               |
-| discord             | discord.com                            | register          | ✘               |
-| docker              | docker.com                             | register          | ✘               |
-| dominosfr           | dominos.fr                             | register          | ✔               |
-| ebay                | ebay.com                               | login             | ✔               |
-| ello                | ello.co                                | register          | ✘               |
-| envato              | envato.com                             | register          | ✘               |
-| eventbrite          | eventbrite.com                         | login             | ✘               |
-| evernote            | evernote.com                           | login             | ✘               |
-| fanpop              | fanpop.com                             | register          | ✘               |
-| firefox             | firefox.com                            | register          | ✘               |
-| flickr              | flickr.com                             | login             | ✘               |
-| freelancer          | freelancer.com                         | register          | ✘               |
-| freiberg            | drachenhort.user.stunet.tu-freiberg.de | register          | ✘               |
-| garmin              | garmin.com                             | register          | ✔               |
-| github              | github.com                             | register          | ✘               |
-| google              | google.com                             | register          | ✔               |
-| gravatar            | gravatar.com                           | other             | ✘               |
-| hubspot             | hubspot.com                            | login             | ✘               |
-| imgur               | imgur.com                              | register          | ✔               |
-| insightly           | insightly.com                          | login             | ✘               |
-| instagram           | instagram.com                          | register          | ✔               |
-| issuu               | issuu.com                              | register          | ✘               |
-| koditv              | forum.kodi.tv                          | register          | ✘               |
-| komoot              | komoot.com                             | register          | ✔               |
-| laposte             | laposte.fr                             | register          | ✘               |
-| lastfm              | last.fm                                | register          | ✘               |
-| lastpass            | lastpass.com                           | register          | ✘               |
-| mail_ru             | mail.ru                                | password recovery | ✘               |
-| mybb                | community.mybb.com                     | register          | ✘               |
-| myspace             | myspace.com                            | register          | ✘               |
-| nattyornot          | nattyornotforum.nattyornot.com         | register          | ✘               |
-| naturabuy           | naturabuy.fr                           | register          | ✘               |
-| ndemiccreations     | forum.ndemiccreations.com              | register          | ✘               |
-| nextpvr             | forums.nextpvr.com                     | register          | ✘               |
-| nike                | nike.com                               | register          | ✘               |
-| nimble              | nimble.com                             | register          | ✘               |
-| nocrm               | nocrm.io                               | register          | ✘               |
-| nutshell            | nutshell.com                           | register          | ✘               |
-| odnoklassniki       | ok.ru                                  | password recovery | ✘               |
-| office365           | office365.com                          | other             | ✔               |
-| onlinesequencer     | onlinesequencer.net                    | register          | ✘               |
-| parler              | parler.com                             | login             | ✘               |
-| patreon             | patreon.com                            | login             | ✔               |
-| pinterest           | pinterest.com                          | register          | ✘               |
-| pipedrive           | pipedrive.com                          | register          | ✘               |
-| plurk               | plurk.com                              | register          | ✘               |
-| pornhub             | pornhub.com                            | register          | ✘               |
-| protonmail          | protonmail.ch                          | other             | ✘               |
-| quora               | quora.com                              | register          | ✘               |
-| rambler             | rambler.ru                             | register          | ✘               |
-| redtube             | redtube.com                            | register          | ✘               |
-| replit              | replit.com                             | register          | ✔               |
-| rocketreach         | rocketreach.co                         | register          | ✘               |
-| samsung             | samsung.com                            | register          | ✘               |
-| seoclerks           | seoclerks.com                          | register          | ✘               |
-| sevencups           | 7cups.com                              | register          | ✔               |
-| smule               | smule.com                              | register          | ✔               |
-| snapchat            | snapchat.com                           | login             | ✘               |
-| soundcloud          | soundcloud.com                         | register          | ✘               |
-| sporcle             | sporcle.com                            | register          | ✘               |
-| spotify             | spotify.com                            | register          | ✔               |
-| strava              | strava.com                             | register          | ✘               |
-| taringa             | taringa.net                            | register          | ✔               |
-| teamleader          | teamleader.com                         | register          | ✘               |
-| teamtreehouse       | teamtreehouse.com                      | register          | ✘               |
-| tellonym            | tellonym.me                            | register          | ✘               |
-| thecardboard        | thecardboard.org                       | register          | ✘               |
-| therianguide        | forums.therian-guide.com               | register          | ✘               |
-| thevapingforum      | thevapingforum.com                     | register          | ✘               |
-| tumblr              | tumblr.com                             | register          | ✘               |
-| tunefind            | tunefind.com                           | register          | ✔               |
-| twitter             | twitter.com                            | register          | ✘               |
-| venmo               | venmo.com                              | register          | ✔               |
-| vivino              | vivino.com                             | register          | ✘               |
-| voxmedia            | voxmedia.com                           | register          | ✘               |
-| vrbo                | vrbo.com                               | register          | ✘               |
-| vsco                | vsco.co                                | register          | ✘               |
-| wattpad             | wattpad.com                            | register          | ✔               |
-| wordpress           | wordpress                              | login             | ✘               |
-| xing                | xing.com                               | register          | ✘               |
-| xnxx                | xnxx.com                               | register          | ✔               |
-| xvideos             | xvideos.com                            | register          | ✘               |
-| yahoo               | yahoo.com                              | login             | ✔               |
-| zoho                | zoho.com                               | login             | ✔               |
+[GPL-3.0](LICENSE.md), like the original. Use it on addresses you are allowed to investigate, and follow the law where
+you are.

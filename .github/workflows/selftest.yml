@@ -1,0 +1,28 @@
+# Asks every site about made-up and placeholder addresses once a week and publishes who still answers.
+name: self-test
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install .
+      - name: Ask every site
+        run: |
+          code=0
+          holehe --selftest --timeout 20 > STATUS.md || code=$?
+          cat STATUS.md >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add STATUS.md
+          git diff --cached --quiet || git commit -m "Weekly self-test"
+          git push
+          exit $code

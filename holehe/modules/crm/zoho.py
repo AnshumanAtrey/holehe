@@ -1,54 +1,34 @@
-from holehe.core import *
-from holehe.localuseragent import *
+from holehe.web import NoAnswer, Used, site
 
 
-async def zoho(email, client, out):
-    name = "zoho"
-    domain = "zoho.com"
-    method= "register"
-    frequent_rate_limit=False
-
+@site("zoho.com", "login")
+async def zoho(email, web):
     headers = {
-        'User-Agent': random.choice(ua["browsers"]["chrome"]),
-        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-        'Accept': '*/*',
-        'Origin': 'https://accounts.zoho.com',
-        'Sec-Fetch-Site': 'same-origin',
-        'Sec-Fetch-Mode': 'cors',
-        'Sec-Fetch-Dest': 'empty',
-        'Accept-Language': 'en-US;q=0.8,en;q=0.7',
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "Origin": "https://accounts.zoho.com",
+        "Referer": "https://accounts.zoho.com/",
     }
-
-    response = await client.get("https://accounts.zoho.com/register", headers=headers)
-    headers['X-ZCSRF-TOKEN']='iamcsrcoo='+response.cookies["iamcsr"]
-
-    data = {
-      'mode': 'primary',
-      'servicename': 'ZohoCRM',
-      'serviceurl': 'https://crm.zoho.com/crm/ShowHomePage.do',
-      'service_language': 'fr'
+    await web.get("https://accounts.zoho.com/signin", headers=headers)
+    csrf_cookie = web.cookies.get("iamcsr")
+    if not csrf_cookie:
+        raise NoAnswer("CSRF cookie not found")
+    headers["X-ZCSRF-TOKEN"] = f"iamcsrcoo={csrf_cookie}"
+    payload = {
+        "mode": "primary",
+        "servicename": "ZohoCRM",
+        "serviceurl": "https://crm.zoho.com/crm/ShowHomePage.do",
+        "service_language": "en",
     }
-
-    response = await client.post('https://accounts.zoho.com/signin/v2/lookup/'+email, headers=headers, data=data)
-    if response.status_code==200 and "message" in response.json().keys() and response.json()["message"]=="User exists" and response.json()["status_code"]==201:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": False,
-                    "exists": True,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    elif response.status_code==200 and "message" in response.json().keys() and response.json()["status_code"]==400:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": False,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    else:
-        out.append({"name": name,"domain":domain,"method":method,"frequent_rate_limit":frequent_rate_limit,
-                    "rateLimit": True,
-                    "exists": False,
-                    "emailrecovery": None,
-                    "phoneNumber": None,
-                    "others": None})
-    return()
+    response = await web.post(f"https://accounts.zoho.com/signin/v2/lookup/{email}", headers=headers, data=payload)
+    if response.status_code == 200:
+        data = response.json()
+        status = data.get("status_code")
+        message = data.get("message", "")
+        if status == 201 or message == "User exists":
+            return True
+        elif message == "User does not exists":
+            return False
+        elif "User exists in another DC" in message:
+            return True
+        elif message == "User is marked as spam":
+            return Used(account="closed by Zoho")
