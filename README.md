@@ -7,7 +7,7 @@
 [![licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE.md)
 
 This is the maintained continuation of [megadose/holehe](https://github.com/megadose/holehe), whose last change was
-merged in September 2024. Same command, same Python calls, new engine, and 101 sites that answer.
+merged in September 2024. Same command, same Python calls, new engine, and 104 sites that answer.
 
 ```console
 $ holehe test@example.com --only-used
@@ -19,7 +19,7 @@ $ holehe test@example.com --only-used
 [+] spotify.com
 [+] zoho.com  account: closed by Zoho
 ...
-101 websites checked in 24.4 seconds, 86 answered
+104 websites checked in 20.8 seconds, 90 answered
 ```
 
 ## Why the original stopped working
@@ -30,8 +30,8 @@ home connection in India and through a server in the United States. The table co
 
 | | Holehe 1.61 | This version |
 | --- | --- | --- |
-| Sites tested | 119 | 101 |
-| Told a registered address from a made-up one | 17 | 99 |
+| Sites tested | 119 | 104 |
+| Told a registered address from a made-up one | 17 | 102 |
 | Said "not used" to every address | 22 | 0 |
 | Never gave an answer | 78 | 0 |
 
@@ -50,9 +50,10 @@ redirect or nothing at all, and reported it as "this person has no account".
   yes to that too, the hit is dropped. Outlook does that for everybody at outlook.com, and Atlassian for some company
   domains. If the second question gets no answer, the first yes stands.
 - **It is quiet.** No password reset, no login code, no log-in attempt and no finished sign-up is ever sent. Every
-  request was read before it went in, and a fresh mailbox put through all the checks received no mail.
+  request was read before it went in, and a fresh mailbox put through these checks received no mail.
 - **It looks like Chrome.** Each site gets its own session with Chrome's TLS fingerprint and headers
-  ([curl_cffi](https://github.com/lexiforest/curl_cffi)). For six dead checks that was the whole repair.
+  ([curl_cffi](https://github.com/lexiforest/curl_cffi)). For six dead checks that was the whole repair. Tumblr turns
+  Chrome away from servers, so it gets Safari's.
 - **It tests itself.** `holehe --selftest` proves every site on your own connection. The same test runs here every week
   and writes [STATUS.md](STATUS.md).
 - **It does not update itself.** Holehe 1.61 ran `pip install --upgrade` without asking when a new version was out.
