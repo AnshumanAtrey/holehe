@@ -1,6 +1,7 @@
 import csv
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import anyio
@@ -185,8 +186,23 @@ def test_every_module_is_well_formed():
     modules = core.import_submodules("holehe.modules")
     websites = core.get_functions(modules)
     names = [website.__name__ for website in websites]
-    assert len(names) == len(set(names)) > 90
+    files = [path for path in Path(core.__file__).parent.glob("modules/*/*.py") if path.stem != "__init__"]
+    assert len(names) == len(set(names)) == len(files) > 90
     assert all(website.domain and website.method in ("register", "login", "other") for website in websites)
+
+
+def test_files_left_by_holehe_1_are_ignored(tmp_path, monkeypatch):
+    folder = tmp_path / "mixed" / "forum"
+    folder.mkdir(parents=True)
+    (folder.parent / "__init__.py").touch()
+    (folder / "__init__.py").touch()
+    (folder / "old.py").write_text("async def old(email, client, out): ...")
+    (folder / "broken.py").write_text("import a_package_nobody_has")
+    (folder / "new.py").write_text("""from holehe.web import site
+@site("new.com", "register")
+async def new(email, web): ...""")
+    monkeypatch.syspath_prepend(tmp_path)
+    assert [f.__name__ for f in core.get_functions(core.import_submodules("mixed"))] == ["new"]
 
 
 @pytest.mark.parametrize("good", ["a.b+c@example.co.uk", "x_1%y-z@sub.example.com"])

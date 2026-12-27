@@ -12,7 +12,7 @@ import anyio
 
 from holehe.web import TIMEOUT, Web
 
-__version__ = "2.1.1"
+__version__ = "2.1.2"
 
 EMAIL_FORMAT = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
 AT_ONCE = 30
@@ -26,15 +26,20 @@ def import_submodules(package, recursive=True):
     results = {}
     for _, name, is_pkg in pkgutil.iter_modules(package.__path__):
         full_name = package.__name__ + "." + name
-        results[full_name] = importlib.import_module(full_name)
+        try:
+            results[full_name] = importlib.import_module(full_name)
+        except ImportError:  # left behind by Holehe 1.x, see get_functions
+            continue
         if recursive and is_pkg:
             results.update(import_submodules(full_name))
     return results
 
 
 def get_functions(modules, args=None):
-    """Transform the modules objects to functions"""
-    return [getattr(module, name.split(".")[-1]) for name, module in modules.items() if name.count(".") > 2]
+    """The sites among the modules. pip leaves the files of Holehe 1.x in place when this version is installed over it,
+    so only what `@site` made counts."""
+    functions = [getattr(module, name.split(".")[-1], None) for name, module in modules.items()]
+    return [function for function in functions if hasattr(function, "domain")]
 
 
 def is_email(email):
