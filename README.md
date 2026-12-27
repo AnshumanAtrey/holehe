@@ -64,8 +64,10 @@ Python 3.10 or newer. If you have the old Holehe, remove it first, because both 
 
 ```bash
 pip uninstall holehe
-pip install git+https://github.com/AnshumanAtrey/holehe
+pip install holehe-ng
 ```
+
+Where pip says `externally-managed-environment` (Kali, Debian, Ubuntu), use `pipx install holehe-ng` instead.
 
 With Docker:
 

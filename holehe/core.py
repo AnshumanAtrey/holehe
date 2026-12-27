@@ -12,7 +12,7 @@ import anyio
 
 from holehe.web import TIMEOUT, Web
 
-__version__ = "2.1.0"
+__version__ = "2.1.1"
 
 EMAIL_FORMAT = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
 AT_ONCE = 30
