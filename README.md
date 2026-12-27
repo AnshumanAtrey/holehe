@@ -17,8 +17,9 @@ $ holehe test@example.com --only-used
 [+] deezer.com  profile: unfinished
 [+] eventbrite.com  user_id: 1585477192  email_verified: False  sign_in_methods: password
 [+] spotify.com
+[+] zoho.com  account: closed by Zoho
 ...
-101 websites checked in 16.5 seconds, 80 answered
+101 websites checked in 24.4 seconds, 86 answered
 ```
 
 ## Why the original stopped working
@@ -144,8 +145,9 @@ Each site gives one row:
 
 ## Sites
 
-[STATUS.md](STATUS.md) lists all of them with the result of the latest weekly test. That test runs on GitHub's servers,
-which more sites refuse than a home connection.
+[STATUS.md](STATUS.md) lists all of them with the result of the latest weekly test. It runs on GitHub's servers, which a
+few sites refuse: on 27 December 2026, 93 of the 101 worked from there and none was wrong. Checking many addresses in a
+row makes more sites refuse for a while.
 
 **Missing on purpose**
 

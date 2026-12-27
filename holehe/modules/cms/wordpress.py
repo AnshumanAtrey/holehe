@@ -1,4 +1,4 @@
-from holehe.web import NoAnswer, Used, site
+from holehe.web import Blocked, NoAnswer, Used, site
 
 
 @site("wordpress.com", "register")
@@ -13,6 +13,8 @@ async def wordpress(email, web):
     inner_code = data.get("code")
     body = data.get("body", {})
     inner_error = body.get("error")
+    if inner_error == "login_auth_options_throttled":
+        raise Blocked("is limiting this connection for half an hour")
     if inner_code == 200:
         return True
     if inner_code == 403 and inner_error == "email_login_not_allowed":
